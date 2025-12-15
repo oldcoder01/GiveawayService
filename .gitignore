@@ -1,0 +1,19 @@
+# Binaries
+/api
+/worker
+*.exe
+*.out
+
+# Go build cache
+/bin/
+tmp/
+
+# Editor
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+
+# Compose
+.env

@@ -1,0 +1,5 @@
+DROP TABLE IF EXISTS notifications;
+DROP TABLE IF EXISTS winners;
+DROP TABLE IF EXISTS entries;
+DROP TABLE IF EXISTS giveaways;
+DROP TABLE IF EXISTS stores;

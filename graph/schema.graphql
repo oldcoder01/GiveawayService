@@ -1,0 +1,50 @@
+# This file is for humans. The runtime schema is built in Go code.
+# (The graphql-go library does not require code generation.)
+
+type Store {
+  id: ID!
+  name: String!
+  createdAt: String!
+}
+
+type Giveaway {
+  id: ID!
+  storeId: ID!
+  title: String!
+  startsAt: String!
+  endsAt: String!
+  createdAt: String!
+}
+
+type Entry {
+  id: ID!
+  giveawayId: ID!
+  email: String!
+  ip: String!
+  createdAt: String!
+}
+
+type Winner {
+  giveawayId: ID!
+  entryId: ID!
+  email: String!
+  pickedAt: String!
+}
+
+type GiveawayStats {
+  giveawayId: ID!
+  entriesCount: Int!
+  hasWinner: Boolean!
+  winnerEmail: String
+}
+
+type Query {
+  giveawayStats(giveawayId: ID!): GiveawayStats!
+}
+
+type Mutation {
+  createStore(name: String!): Store!
+  createGiveaway(storeId: ID!, title: String!, startsAt: String!, endsAt: String!): Giveaway!
+  enterGiveaway(giveawayId: ID!, email: String!, ip: String): Entry!
+  drawWinner(giveawayId: ID!): Winner!
+}
