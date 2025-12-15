@@ -1,45 +1,96 @@
 # Giveaway Service (Go + GraphQL + Postgres + Redis)
 
-A small, production-minded backend project that matches a commerce/tools roadmap (Give/Notify-style):
-- Go API server (GraphQL)
-- Postgres persistence + migrations
-- Redis rate limiting + stats caching
-- Redis-backed notification queue + worker
+A small, production-minded backend project modeled after a commerce “tools” roadmap (Give/Notify-style):
+
+- **Go** API server (GraphQL)
+- **Postgres** persistence + migrations
+- **Redis** rate limiting + stats caching
+- **Redis-backed notification queue** + Go worker
+
+---
+
+## Architecture
+
+```
+Client ──HTTP──> API (Go / GraphQL)
+                  │
+                  ├─ Postgres: stores, giveaways, entries, winners, notifications
+                  │
+                  ├─ Redis: rate limit + stats cache
+                  │
+                  └─ Redis List (notify_jobs) ──> Worker (Go) ──> Postgres notifications
+```
+
+---
 
 ## Quickstart
 
-Requirements:
-- Docker + Docker Compose
+### Requirements
+- Docker Desktop (with Docker Compose)
 
-Start everything:
+### Start everything (Windows / macOS / Linux)
+From the repo root:
+
 ```bash
-make up
+docker compose up --build
 ```
 
-Then open GraphiQL:
-- http://localhost:8080/graphql
+This starts:
+- `postgres` (port **5432**)
+- `redis` (port **6379**)
+- `migrate` (runs migrations once, then exits)
+- `api` (port **8080**)
+- `worker`
 
-Health:
+### Open GraphiQL + GraphQL endpoint
+- GraphiQL UI + GraphQL endpoint: http://localhost:8080/graphql  
+  - **GET** shows GraphiQL
+  - **POST** executes GraphQL requests
+
+### Health
 - http://localhost:8080/healthz
 
-Stop + wipe volumes:
+### Stop everything + wipe volumes
 ```bash
-make down
+docker compose down -v
 ```
+
+### View logs
+```bash
+docker compose logs -f --tail=200
+```
+
+---
+
+## Migrations
+
+Migrations are run automatically by the `migrate` service during `docker compose up`.
+
+To run them manually (re-run after deleting volumes, or after adding a new migration):
+
+```bash
+docker compose run --rm migrate
+```
+
+---
 
 ## Environment variables
 
-API:
-- `DATABASE_URL` (required)
-- `REDIS_URL` (required)
+### API
+- `DATABASE_URL` **(required)**
+- `REDIS_URL` **(required)**
 - `HTTP_ADDR` (default `:8080`)
 - `ADMIN_TOKEN` (default `dev-admin-token`)
 - `RATE_LIMIT_PER_MIN` (default `10`)
 - `STATS_CACHE_TTL_SECONDS` (default `15`)
 
-Worker:
-- `DATABASE_URL` (required)
-- `REDIS_URL` (required)
+### Worker
+- `DATABASE_URL` **(required)**
+- `REDIS_URL` **(required)**
+
+> In docker-compose, these are already wired up for local dev.
+
+---
 
 ## Example GraphQL operations
 
@@ -55,7 +106,8 @@ mutation {
 ```
 
 ### Create a giveaway
-Use RFC3339 timestamps.
+Timestamps are RFC3339.
+
 ```graphql
 mutation {
   createGiveaway(
@@ -73,16 +125,29 @@ mutation {
 ```
 
 ### Enter a giveaway
-`ip` is optional (if omitted, server uses remote IP / X-Forwarded-For).
+`ip` is optional. If omitted, the API will attempt to infer it from:
+1) `X-Forwarded-For` (first IP)
+2) `RemoteAddr`
+3) fallback to `0.0.0.0`
+
 ```graphql
 mutation {
-  enterGiveaway(giveawayId: "GIVEAWAY_UUID", email: "test@example.com", ip: "203.0.113.10") {
+  enterGiveaway(
+    giveawayId: "GIVEAWAY_UUID"
+    email: "test@example.com"
+    ip: "203.0.113.10"
+  ) {
     id
     email
+    ip
     createdAt
   }
 }
 ```
+
+Expected behaviors:
+- If you enter twice with the same email for the same giveaway, the API returns a deterministic response (same entry).
+- If you exceed the per-minute IP limit, you’ll get a “rate limited” GraphQL error.
 
 ### Stats (cached in Redis)
 ```graphql
@@ -102,6 +167,8 @@ Send header:
 ```graphql
 mutation {
   drawWinner(giveawayId: "GIVEAWAY_UUID") {
+    giveawayId
+    entryId
     email
     pickedAt
   }
@@ -111,9 +178,32 @@ mutation {
 When a winner is drawn, the API enqueues a job in Redis (`notify_jobs`).
 The worker consumes the queue and logs a fake “send” plus inserts a `notifications` row.
 
+---
+
+## Tests
+
+### Integration tests (recommended)
+1) Start the stack:
+```bash
+docker compose up --build
+```
+
+2) Run tests:
+```bash
+go test -tags=integration ./... -count=1
+```
+
+Environment overrides (optional):
+- `API_BASE_URL` (default `http://localhost:8080`)
+- `ADMIN_TOKEN` (default `dev-admin-token`)
+
+> If you use VS Code and see build-tag warnings, set `go.toolsEnvVars` with `GOFLAGS=-tags=integration`.
+
+---
+
 ## Design notes (what this is demonstrating)
 
-- **Correctness:** unique constraints enforce one entry per giveaway per email, and winner selection is idempotent per giveaway.
-- **Operational safety:** rate limiting and caching are explicit and easy to tune via env vars.
-- **Simple reliability:** blocking queue with BRPOP, durable DB record of notifications.
-- **Interview-friendly:** clear schema, migrations, Docker compose, readable code paths.
+- **Correctness:** Postgres unique constraints enforce one entry per giveaway per email, and winner selection is idempotent per giveaway.
+- **Operational safety:** Rate limiting and caching are explicit and easy to tune via env vars.
+- **Simple reliability:** Blocking queue with `BRPOP`, durable DB record of notifications.
+- **Interview-friendly:** Clear schema, migrations, Docker compose, readable code paths, integration tests verifying uniqueness, auth, idempotency, and throttling.
