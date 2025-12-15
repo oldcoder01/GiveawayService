@@ -207,3 +207,6 @@ Environment overrides (optional):
 - **Operational safety:** Rate limiting and caching are explicit and easy to tune via env vars.
 - **Simple reliability:** Blocking queue with `BRPOP`, durable DB record of notifications.
 - **Interview-friendly:** Clear schema, migrations, Docker compose, readable code paths, integration tests verifying uniqueness, auth, idempotency, and throttling.
+
+![GraphiQL demo](docs/graphiql.png)
+![Integration tests](docs/tests.png)
